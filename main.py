@@ -2,7 +2,9 @@ import Lexer
 
 while True:
     text = input("Alurius > ")
-    result, Error = Lexer.run(text)
+    if text.strip() == "":
+        continue
+    result, Error = Lexer.run('<stdin>', text)
     
     if Error:
         print(Error.as_string())
