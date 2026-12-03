@@ -71,6 +71,7 @@ TokenType_LLAVE_C      ='LLAVE_C'
 TokenType_COR_A        ='COR_A'
 TokenType_COR_C        ='COR_C'
 TokenType_PUNTOCOMA    ='PUNTOCOMA'
+TokenType_COMA         ='COMA'
 TokenType_ASIGNACION   ='ASIGNACION'
 TokenType_IGUAL        ='IGUAL'
 TokenType_DIFERENTE    ='DIFERENTE'
@@ -103,9 +104,19 @@ PALABRAS_CLAVE = {
 ########################
 
 class Token:
-    def __init__(self, type_ , value = None):
+    def __init__(self, type_ , value = None, pos_inicio = None, pos_final = None):
         self.type = type_
         self.value = value
+        self.pos_inicio = None
+        self.pos_final = None
+        
+        if pos_inicio is not None:
+            self.pos_inicio = pos_inicio.copiar()
+            self.pos_final = pos_inicio.copiar()
+            self.pos_final.advance()
+        
+        if pos_final is not None:
+            self.pos_final = pos_final.copiar()
         
     def __repr__(self):
         if self.value is not None: return f'{self.type}:{self.value}'
@@ -145,49 +156,52 @@ class Lexer:
                 Tokens.append(token)
             
             elif self.current_char == '+':
-                Tokens.append(Token(TokenType_SUMA))
+                Tokens.append(Token(TokenType_SUMA, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '-':
-                Tokens.append(Token(TokenType_RESTA))
+                Tokens.append(Token(TokenType_RESTA, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '*':
-                Tokens.append(Token(TokenType_MULT))
+                Tokens.append(Token(TokenType_MULT, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '/':
-                Tokens.append(Token(TokenType_DIV))
+                Tokens.append(Token(TokenType_DIV, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '(':
-                Tokens.append(Token(TokenType_PAR_A))
+                Tokens.append(Token(TokenType_PAR_A, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == ')':
-                Tokens.append(Token(TokenType_PAR_C))
+                Tokens.append(Token(TokenType_PAR_C, pos_inicio=self.pos))
                 self.advance()
             
             elif self.current_char == '{':
-                Tokens.append(Token(TokenType_LLAVE_A))
+                Tokens.append(Token(TokenType_LLAVE_A, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '}':
-                Tokens.append(Token(TokenType_LLAVE_C))
+                Tokens.append(Token(TokenType_LLAVE_C, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == '[':
-                Tokens.append(Token(TokenType_COR_A))
+                Tokens.append(Token(TokenType_COR_A, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == ']':
-                Tokens.append(Token(TokenType_COR_C))
+                Tokens.append(Token(TokenType_COR_C, pos_inicio=self.pos))
                 self.advance()
                 
             elif self.current_char == ';':
-                Tokens.append(Token(TokenType_PUNTOCOMA))
+                Tokens.append(Token(TokenType_PUNTOCOMA, pos_inicio=self.pos))
                 self.advance()
-                
+            
+            elif self.current_char == ',':
+                Tokens.append(Token(TokenType_COMA, pos_inicio=self.pos))
+                self.advance()
             elif self.current_char == '=':
                 Tokens.append(self.make_Operador(TokenType_ASIGNACION, TokenType_IGUAL))
                 
@@ -202,7 +216,7 @@ class Lexer:
                 self.advance()
                 if self.current_char == '=':
                     self.advance()
-                    Tokens.append(Token(TokenType_DIFERENTE))
+                    Tokens.append(Token(TokenType_DIFERENTE, pos_inicio=pos_inicio, pos_final=self.pos))
                 else:
                     return [], IllegalCharError(pos_inicio, self.pos.copiar(), "'!'")
                 
@@ -211,11 +225,12 @@ class Lexer:
                 char = self.current_char
                 self.advance()
                 return [], IllegalCharError(pos_inicio, self.pos.copiar(), "'" + char + "'")
-        Tokens.append(Token(TokenType_EOF))
+        Tokens.append(Token(TokenType_EOF, pos_inicio=self.pos))
         return Tokens, None
     def  make_Number(self):
         num_str = ''
         Contar_Puntos = 0
+        pos_inicio = self.pos.copiar()
         
         while self.current_char != None and self.current_char in DIGITOS + '.':
             if self.current_char =='.':
@@ -226,19 +241,20 @@ class Lexer:
                 num_str += self.current_char
             self.advance()
         if Contar_Puntos == 0:
-            return Token(TokenType_INT, int(num_str))
+            return Token(TokenType_INT, int(num_str), pos_inicio, self.pos)
         else:
-            return Token(TokenType_FLOAT, float(num_str))
+            return Token(TokenType_FLOAT, float(num_str), pos_inicio, self.pos)
         
     def make_Identifier(self):
         id_str = ''
+        pos_inicio = self.pos.copiar()
         
         while self.current_char != None and self.current_char in LETRAS_DIGITOS:
             id_str += self.current_char
             self.advance()
         if id_str in PALABRAS_CLAVE:
-            return Token(PALABRAS_CLAVE[id_str])
-        return Token(TokenType_ID, id_str)
+            return Token(PALABRAS_CLAVE[id_str], pos_inicio=pos_inicio, pos_final=self.pos)
+        return Token(TokenType_ID, id_str, pos_inicio, self.pos)
     
     def make_String(self):
         pos_inicio = self.pos.copiar()
@@ -261,14 +277,15 @@ class Lexer:
             return None, CadenaSinCerrarError(pos_inicio, self.pos.copiar(), 'Falta cerrar las comillas')
         
         self.advance()
-        return Token(TokenType_STRING, cadena), None
+        return Token(TokenType_STRING, cadena, pos_inicio, self.pos), None
     
     def make_Operador(self, simple, doble):
+        pos_inicio = self.pos.copiar()
         self.advance()
         if self.current_char == '=':
             self.advance()
-            return Token(doble)
-        return Token(simple)
+            return Token(doble, pos_inicio=pos_inicio, pos_final=self.pos)
+        return Token(simple, pos_inicio=pos_inicio, pos_final=self.pos)
     
     def skip_Comment(self):
         self.advance()
